@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Интерактивная карта • Гидролиз солей и экология водных ресурсов СКО</title>
+    
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap');
+        
+        :root {
+            --primary: #0f766e;
+        }
+        
+        body {
+            font-family: 'Inter', system_ui, sans-serif;
+        }
+        
+        .title-font {
+            font-family: 'Space Grotesk', 'Inter', sans-serif;
+            font-weight: 600;
+        }
+
+        .map-container {
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+            border-radius: 16px;
+            overflow: hidden;
+            border: 1px solid #e2e8f0;
+        }
+
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+        }
+
+        .info-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .location-card {
+            transition: all 0.2s ease;
+        }
+        
+        .location-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgb(15 118 110 / 0.1), 0 4px 6px -4px rgb(15 118 110 / 0.1);
+        }
+
+        .location-card.active {
+            border-color: #0f766e;
+            background-color: #f0fdfa;
+        }
+
+        .section-header {
+            background: linear-gradient(90deg, #0f766e, #134e4b);
+            color: white;
+        }
+
+        .salt-pill {
+            background-color: #f1f5f9;
+            color: #334155;
+            font-size: 0.75rem;
+            padding: 2px 10px;
+            border-radius: 9999px;
+            font-weight: 500;
+        }
+
+        .ph-badge {
+            font-size: 0.75rem;
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-weight: 600;
+        }
+
+        .ph-alkaline { background-color: #fef3c7; color: #92400e; }
+        .ph-acidic { background-color: #fee2e2; color: #991b1b; }
+        .ph-neutral { background-color: #dcfce7; color: #166534; }
+
+        .leaflet-marker-icon {
+            filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.15));
+        }
+
+        .custom-popup .leaflet-popup-content {
+            margin: 16px;
+            min-width: 280px;
+        }
+
+        .river-polyline {
+            stroke: #0ea5e9;
+            stroke-width: 3;
+            stroke-opacity: 0.7;
+        }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <!-- Header -->
+    <div class="max-w-screen-xl mx-auto px-6 pt-8 pb-12">
+        
+        <!-- Intro -->
+        <div class="max-w-3xl mb-8">
+            <h2 class="title-font text-4xl font-semibold text-slate-900 tracking-tight">Интерактивная карта<br>водных ресурсов СКО</h2>
+            <p class="mt-3 text-lg text-slate-600">
+                Узнай, какие соли попадают в реки и озёра Северо-Казахстанской области из удобрений и природных источников.
+            </p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Map -->
+            <div>
+                <div class="flex items-center justify-between mb-3 px-1">
+                    <div>
+                        <h3 class="font-semibold text-slate-800 flex items-center gap-x-2">
+                            <span>🗺️</span> 
+                            <span>Карта рек и озёр Северо-Казахстанской области</span>
+                        </h3>
+                        <p class="text-xs text-slate-500">Нажимай на маркеры на карте</p>
+                    </div>
+                    <button onclick="resetMapView()" 
+                            class="text-xs px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 rounded-3xl flex items-center gap-x-1.5 transition-colors">
+                        <span>↺</span>
+                        <span>Сбросить вид</span>
+                    </button>
+                </div>
+                
+                <div id="map" class="map-container w-full h-[520px] bg-slate-200 rounded-3xl"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Theory Modal -->
+    <div id="theory-modal" onclick="hideTheoryModal()" class="hidden fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-6">
+        <div onclick="event.stopImmediatePropagation()" class="bg-white max-w-2xl w-full rounded-3xl overflow-hidden shadow-2xl">
+            <div class="px-8 pt-7 pb-6 bg-gradient-to-r from-teal-700 to-teal-800 text-white">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-2xl font-semibold">Краткая теория гидролиза солей</h3>
+                    <button onclick="hideTheoryModal()" class="text-white/80 hover:text-white text-3xl leading-none">×</button>
+                </div>
+            </div>
+            <div class="p-8 text-sm space-y-6">
+                <div>
+                    <p class="font-medium text-slate-700 mb-2">Правило прогнозирования (9.3.4.5):</p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                        <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl">
+                            <div class="font-semibold text-emerald-700">Нейтральная</div>
+                            <div class="text-emerald-600">Сильная к-та + Сильное осн.</div>
+                            <div class="mt-1 text-[10px] text-emerald-600/80">NaCl, KNO₃, Na₂SO₄</div>
+                        </div>
+                        <div class="bg-red-50 border border-red-200 p-3 rounded-2xl">
+                            <div class="font-semibold text-red-700">Кислая (pH &lt; 7)</div>
+                            <div class="text-red-600">Сильная к-та + Слабое осн.</div>
+                            <div class="mt-1 text-[10px] text-red-600/80">(NH₄)₂SO₄, NH₄Cl, CuSO₄</div>
+                        </div>
+                        <div class="bg-amber-50 border border-amber-200 p-3 rounded-2xl">
+                            <div class="font-semibold text-amber-700">Щелочная (pH &gt; 7)</div>
+                            <div class="text-amber-600">Слабая к-та + Сильное осн.</div>
+                            <div class="mt-1 text-[10px] text-amber-600/80">Na₂CO₃, K₃PO₄, CH₃COONa</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="text-xs bg-slate-50 p-4 rounded-2xl">
+                    <strong>Пример из СКО:</strong> Фосфаты (PO₄³⁻) из удобрений — слабая кислота + сильное основание → 
+                    гидролиз по аниону даёт OH⁻ → <span class="font-semibold">щелочная среда</span>. 
+                    Это одна из причин цветения воды в наших водоёмах.
+                </div>
+            </div>
+            <div class="px-8 py-4 bg-slate-50 flex justify-end">
+                <button onclick="hideTheoryModal()" 
+                        class="px-6 py-2 text-sm font-medium bg-white border border-slate-300 hover:bg-slate-100 rounded-3xl transition-colors">
+                    Закрыть
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        // Tailwind script
+        function initializeTailwind() {
+            document.documentElement.style.setProperty('--accent', '#0f766e');
+            
+            // Custom scrollbar for locations list
+            const style = document.createElement('style');
+            style.textContent = `
+                .custom-scroll::-webkit-scrollbar { width: 6px; }
+                .custom-scroll::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; }
+                .custom-scroll::-webkit-scrollbar-thumb:hover { background-color: #94a3b8; }
+            `;
+            document.head.appendChild(style);
+        }
+
+        // Locations data (educational, realistic for North Kazakhstan)
+        const locations = [
+            {
+                id: 1,
+                name: "р. Ишим (в черте Петропавловска)",
+                lat: 54.872,
+                lng: 69.162,
+                type: "alkaline",
+                color: "#f59e0b",
+                ph: "7.6 – 8.4",
+                phClass: "ph-alkaline",
+                salts: ["карбонат натрия", "фосфат натрия", "нитрат аммония", "сульфат натрия", "гидрокарбонат натрия"],
+                mainSalt: "Фосфаты и карбонаты",
+                environment: "Слабощелочная",
+                hydrolysis: "PO₄³⁻ + H₂O ⇌ HPO₄²⁻ + OH⁻",
+                impact: "Эвтрофикация, цветение сине-зелёных водорослей, снижение растворённого кислорода. Влияет на качество питьевой воды города.",
+                recommendation: "Контроль внесения фосфорных удобрений, создание прибрежных буферных зон.",
+                source: "Сельскохозяйственный сток + городские стоки"
+            },
+            {
+                id: 2,
+                name: "оз. Копа (возле Петропавловска)",
+                lat: 54.785,
+                lng: 69.052,
+                type: "alkaline",
+                color: "#eab308",
+                ph: "7.8 – 8.7",
+                phClass: "ph-alkaline",
+                salts: ["сульфат натрия", "хлорид натрия", "гидрокарбонат кальция", "сульфат магния"],
+                mainSalt: "Гидрокарбонаты и сульфаты натрия",
+                environment: "Слабощелочная",
+                hydrolysis: "HCO₃⁻ + H₂O ⇌ H₂CO₃ + OH⁻ (и карбонаты)",
+                impact: "Важный водоём для города. Повышенная минерализация. Пригоден для рекреации, но требует мониторинга.",
+                recommendation: "Охрана от загрязнения удобрениями с окрестных полей.",
+                source: "Природная минерализация + сельхоз влияние"
+            },
+            {
+                id: 3,
+                name: "р. Ишим (выше Петропавловска)",
+                lat: 55.05,
+                lng: 69.08,
+                type: "neutral",
+                color: "#14b8a6",
+                ph: "7.1 – 7.5",
+                phClass: "ph-neutral",
+                salts: ["гидрокарбонат кальция", "гидрокарбонат магния", "сульфат кальция"],
+                mainSalt: "Гидрокарбонаты кальция и магния",
+                environment: "Близкая к нейтральной",
+                hydrolysis: "Слабый гидролиз (в основном нейтральные соли)",
+                impact: "Относительно чистый участок. Хорошее качество воды для орошения и рыболовства.",
+                recommendation: "Сохранять естественное состояние, не допускать распашки поймы.",
+                source: "В основном природные соли"
+            },
+            {
+                id: 4,
+                name: "Дренажный канал (сельхоз зона южнее города)",
+                lat: 54.62,
+                lng: 69.28,
+                type: "acidic",
+                color: "#f97316",
+                ph: "6.2 – 6.8",
+                phClass: "ph-acidic",
+                salts: ["сульфат аммония", "нитрат аммония", "хлорид калия"],
+                mainSalt: "Аммонийные и нитратные соли",
+                environment: "Слабокислая",
+                hydrolysis: "NH₄⁺ + H₂O ⇌ NH₃·H₂O + H⁺",
+                impact: "Закисление локальных водотоков. Избыток нитратов опасен для рыб и питьевой воды. Типичная картина после внесения удобрений.",
+                recommendation: "Точное внесение удобрений, использование ингибиторов нитрификации, буферные полосы.",
+                source: "Интенсивное применение (NH₄)₂SO₄ и NH₄NO₃"
+            },
+            {
+                id: 5,
+                name: "Водоочистная станция (Петропавловск)",
+                lat: 54.885,
+                lng: 69.135,
+                type: "treatment",
+                color: "#6366f1",
+                ph: "6.5 – 7.0 (после обработки)",
+                phClass: "ph-neutral",
+                salts: ["сульфат алюминия"],
+                mainSalt: "Сульфат алюминия Al₂(SO₄)₃",
+                environment: "Нейтральная / слабокислая",
+                hydrolysis: "Al³⁺ + H₂O → Al(OH)₃↓ + 3H⁺ (гидролиз коагулянта)",
+                impact: "Коагулянт осаждает взвеси и органику. Временно подкисляет воду, но потом нейтрализуется. Обеспечивает чистую воду для города.",
+                recommendation: "Точный расчёт дозы коагулянта и контроль pH на выходе.",
+                source: "Технологический процесс очистки воды"
+            }
+        ];
+
+        let map;
+        let markers = {};
+        let currentActiveCard = null;
+
+        function createMap() {
+            // Initialize map centered on North Kazakhstan (Petropavlovsk area)
+            map = L.map('map', {
+                zoomControl: true,
+                attributionControl: false
+            }).setView([54.82, 69.15], 10);
+
+            // OpenStreetMap tiles
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                className: 'map-tiles'
+            }).addTo(map);
+
+            // Add approximate Ishim River polyline (educational simplification)
+            const ishimRiver = [
+                [55.25, 69.05],
+                [55.05, 69.08],
+                [54.95, 69.10],
+                [54.872, 69.162],
+                [54.78, 69.20],
+                [54.65, 69.25]
+            ];
+            
+            L.polyline(ishimRiver, {
+                color: '#0ea5e9',
+                weight: 4,
+                opacity: 0.65,
+                lineJoin: 'round'
+            }).addTo(map).bindTooltip("р. Ишим (примерное русло)", {
+                permanent: false,
+                direction: 'center',
+                className: 'text-xs'
+            });
+
+            // Create markers
+            locations.forEach(loc => {
+                const marker = L.circleMarker([loc.lat, loc.lng], {
+                    radius: 11,
+                    fillColor: loc.color,
+                    color: '#fff',
+                    weight: 3,
+                    opacity: 1,
+                    fillOpacity: 0.95
+                }).addTo(map);
+
+                // Popup content - simplified: only location name + salt names
+                const popupContent = `
+                    <div class="custom-popup">
+                        <div class="font-semibold text-base text-slate-900 mb-3">${loc.name}</div>
+                        
+                        <div>
+                            <div class="text-xs uppercase tracking-wider text-slate-500 mb-1.5">Соли в воде</div>
+                            <div class="flex flex-wrap gap-1.5">
+                                ${loc.salts.map(s => `<span class="salt-pill">${s}</span>`).join('')}
+                            </div>
+                        </div>
+                        
+                        <div class="mt-3 pt-2 border-t border-slate-100 text-xs text-slate-600">
+                            <span class="font-medium text-slate-700">Источник:</span> ${loc.source}
+                        </div>
+                    </div>
+                `;
+
+                marker.bindPopup(popupContent, {
+                    maxWidth: 320,
+                    className: 'custom-popup-wrapper'
+                });
+
+                // Click handler: highlight card + fly to location
+                marker.on('click', () => {
+                    highlightLocationCard(loc.id);
+                    map.flyTo([loc.lat, loc.lng], 12, { duration: 0.8 });
+                });
+
+                markers[loc.id] = marker;
+            });
+
+            // Initial view hint
+            setTimeout(() => {
+                map.flyTo([54.82, 69.15], 10, { duration: 1.2 });
+            }, 800);
+        }
+
+        function highlightLocationCard(id) {
+            // Remove previous active
+            document.querySelectorAll('.location-card').forEach(el => {
+                el.classList.remove('active', 'border-teal-600', 'shadow-md');
+                el.classList.add('border-slate-200');
+            });
+
+            // Add active to current
+            const activeCard = document.querySelector(`.location-card[data-id="${id}"]`);
+            if (activeCard) {
+                activeCard.classList.add('active', 'border-teal-600', 'shadow-md');
+                activeCard.classList.remove('border-slate-200');
+                
+                // Scroll into view if needed
+                activeCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+            
+            currentActiveCard = id;
+        }
+
+        function resetMapView() {
+            map.flyTo([54.82, 69.15], 10, { duration: 1.1 });
+            
+            // Close any open popups
+            map.closePopup();
+            
+            // Remove active card highlight
+            document.querySelectorAll('.location-card').forEach(el => {
+                el.classList.remove('active', 'border-teal-600', 'shadow-md');
+                el.classList.add('border-slate-200');
+            });
+        }
+
+        function showTheoryModal() {
+            document.getElementById('theory-modal').classList.remove('hidden');
+            document.getElementById('theory-modal').classList.add('flex');
+        }
+
+        function hideTheoryModal() {
+            const modal = document.getElementById('theory-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        // Keyboard support
+        function setupKeyboard() {
+            document.addEventListener('keydown', function(e) {
+                if (e.key === "?" && document.activeElement.tagName === "BODY") {
+                    e.preventDefault();
+                    showTheoryModal();
+                }
+                
+                if (e.key.toLowerCase() === "r" && e.metaKey) {
+                    e.preventDefault();
+                    resetMapView();
+                }
+            });
+            
+            // Easter egg hint
+            console.log('%c[Подсказка] Нажми "?" для быстрой теории гидролиза', 'color:#64748b');
+        }
+
+        // Initialize everything
+        function init() {
+            initializeTailwind();
+            createMap();
+            setupKeyboard();
+            
+            // Optional: open first popup after short delay for demo
+            setTimeout(() => {
+                // Uncomment if you want auto-open first marker on load
+                // markers[1].openPopup();
+                // highlightLocationCard(1);
+            }, 2200);
+            
+            // Make sure map resizes correctly if window changes
+            window.addEventListener('resize', () => {
+                if (map) map.invalidateSize();
+            });
+            
+            console.log('%c[Готово] Интерактивная карта гидролиза солей СКО загружена', 'color:#0f766e');
+        }
+
+        // Boot
+        window.onload = init;
+    </script>
+</body>
+</html>
